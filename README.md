@@ -1,77 +1,77 @@
 ﻿# aily-local
 
-A local MCP bridge service. Exposes local filesystem, shell, and dev workflows to a remote AI agent over the MCP **Streamable HTTP** protocol — a hardened, production-tuned fork of [ailycode-mcp](https://github.com/Nyaecho/ailycode-mcp).
+一个本地 MCP 桥接服务。通过 MCP **Streamable HTTP** 协议，把本地文件系统、shell 和开发工作流暴露给远程 AI agent——这是对 [ailycode-mcp](https://github.com/Nyaecho/ailycode-mcp) 做了生产级加固与调优的 fork。
 
-## Why this fork
+## 为什么有这个 fork
 
-Built from real-world usage running a remote agent against a local Windows machine. It keeps the original's clean tool surface while adding the reliability and safety that only show up under sustained use:
+源自真实使用经历：用远程 agent 操控一台本地 Windows 机器。在保留原版简洁工具面之余，补上了只有长期使用才会暴露出来的可靠性与安全性问题：
 
-- **Streamable HTTP** single endpoint (`POST /mcp`) instead of SSE, with 4-protocol version negotiation.
-- **15 dev tools** for local workflows (see below).
-- **Pluggable auth** — `pin` / `header` header trust / `none`, multi-user support.
-- **Terminal consent gate** — high-risk calls (absolute path, sensitive files, webfetch) pause and ask the operator seated at the local terminal before executing.
-- **Structured logging & concurrency control** — bounded tools + bash, queueing, busy errors, health endpoint exposing live watermarks.
+- **Streamable HTTP** 单端点（`POST /mcp`）替代 SSE，支持 4 种协议版本协商。
+- **15 个开发工具**用于本地工作流（见下文）。
+- **鉴权可插拔**——`pin` / `header` 头信任 / `none`，支持多用户。
+- **终端确认闸门**——高风险调用（绝对路径、敏感文件、webfetch）会暂停，由坐在本地终端前的操作者当面决策后才执行。
+- **结构化日志与并发控制**——工具与 bash 各自有上限、排队、忙时错误，健康检查端点暴露实时水位。
 
-## Features
+## 功能特性
 
-- MCP Streamable HTTP transport (`POST /mcp`, `GET /health`, `GET /`)
-- 15 local tools + `auth` tool
-- PWD boundary as a hard wall (cannot be bypassed by consent)
-- Config file (`ailycode.config.json`) or env vars (`AILYCODE_CONFIG`)
-- Async-first I/O: search / list / file ops never block the event loop
-- Windows & POSIX support
+- MCP Streamable HTTP 传输层（`POST /mcp`、`GET /health`、`GET /`）
+- 15 个本地工具 + `auth` 工具
+- PWD 边界是不可绕过的硬墙
+- 配置文件（`ailycode.config.json`）或环境变量（`AILYCODE_CONFIG`）
+- 全异步 I/O：搜索 / 列表 / 文件操作不阻塞事件循环
+- 支持 Windows 与 POSIX
 
-## Tools
+## 工具列表
 
-`auth`, `local_bash`, `local_file_read`, `local_file_write`, `local_file_edit`, `local_diff`, `local_apply_patch`, `local_list_dir`, `local_glob`, `local_search_files`, `local_webfetch`, `local_git_status`, `local_git_diff`, `local_todo_write`, `local_todo_read`, `local_ask_user`
+`auth`、`local_bash`、`local_file_read`、`local_file_write`、`local_file_edit`、`local_diff`、`local_apply_patch`、`local_list_dir`、`local_glob`、`local_search_files`、`local_webfetch`、`local_git_status`、`local_git_diff`、`local_todo_write`、`local_todo_read`、`local_ask_user`
 
-## Quick start
+## 快速开始
 
 ```bash
 npm install
-node server.js          # or: npm start
+node server.js          # 或：npm start
 ```
 
-By default the server listens on `0.0.0.0:9527`. Point your MCP client at `http://<host>:9527/mcp`.
+默认监听 `0.0.0.0:9527`。把 MCP 客户端指向 `http://<host>:9527/mcp`。
 
-On first boot a random 32-char PIN is printed to the console. The AI agent calls the `auth` tool with that PIN (unless `auth.mode` is `header` or `none`).
+首次启动会在控制台打印一个随机生成的 32 位 PIN。AI agent 需要用这个 PIN 调用 `auth` 工具（除非 `auth.mode` 设为 `header` 或 `none`）。
 
-## Configuration
+## 配置说明
 
-Copy `ailycode.config.example.json` to `ailycode.config.json` and edit, or pass `AILYCODE_CONFIG=<path>`. Every key is optional. Precedence: built-in defaults < config file < environment variables.
+把 `ailycode.config.example.json` 复制为 `ailycode.config.json` 后编辑，或通过 `AILYCODE_CONFIG=<路径>` 指定。每个键都可省略。优先级：内置默认值 < 配置文件 < 环境变量。
 
-Key sections: `server`, `auth`, `log`, `concurrency`, `security`, `compatibility`, `tools`. See the example file for inline comments on every option.
+主要配置节：`server`、`auth`、`log`、`concurrency`、`security`、`compatibility`、`tools`。示例文件中对每个选项都有行内注释说明。
 
-## Security model
+## 安全模型
 
-- **PWD is a hard boundary** — every path operation is resolved and enforced inside it. Crossing it is always denied, never bypassable by consent.
-- **Absolute paths** and **sensitive files** (`.env`, `*.pem`, `*.key`, `id_rsa`, `*secret*`, `*token*`) trigger a terminal confirmation from the operator.
-- **`local_bash` runs arbitrary shell** — only give the agent shell access if you trust it.
+- **PWD 是硬边界**——每个路径操作都会被解析并强制限定在其内部。越界一律拒绝，任何方式都无法绕过。
+- **绝对路径**与**敏感文件**（`.env`、`*.pem`、`*.key`、`id_rsa`、`*secret*`、`*token*`）会触发操作者的终端确认。
+- **`local_bash` 可执行任意 shell**——只有充分信任该 agent 时才授予 shell 权限。
 
-## Project layout
+## 项目结构
 
 ```
 lib/
-├── auth.js                 # pluggable auth (pin / header / none)
-├── config.js               # config loading + validation
-├── logger.js               # structured logger with redaction
-├── terminal.js             # shared terminal + serial queue
+├── auth.js                 # 可插拔鉴权（pin / header / none）
+├── config.js               # 配置加载与校验
+├── logger.js               # 结构化日志（自动脱敏）
+├── terminal.js             # 共享终端 + 串行队列
 ├── security/
-│   ├── consent.js          # terminal consent gate
-│   ├── guard.js            # declarative path-review layer
-│   ├── pwd.js              # PWD boundary (hard wall)
-│   └── sensitive.js        # sensitive-file patterns
+│   ├── consent.js          # 终端确认闸门
+│   ├── guard.js            # 声明式路径审查层
+│   ├── pwd.js              # PWD 边界（硬墙）
+│   └── sensitive.js        # 敏感文件匹配规则
 ├── streamable-http/
-│   └── transport.js        # MCP Streamable HTTP transport
-├── tools/                  # 15 tool implementations
-└── util/                   # glob, html, proc, concurrency, ...
-server.js                   # entry point
+│   └── transport.js        # MCP Streamable HTTP 传输层
+├── tools/                  # 15 个工具实现
+└── util/                   # glob、html、proc、concurrency 等
+server.js                   # 入口文件
 ```
 
-## Deployment references
+## 部署参考
 
-See [USAGE.md](USAGE.md) for a Chinese walkthrough of real-world deployment, operational lessons, and the specific optimizations made on top of the original project.
+真实部署中的走查、运维经验，以及在原项目之上做出的具体优化，见 [USAGE.md](USAGE.md)（中文使用经历与优化总结）。
 
-## License
+## 许可证
 
 MIT
